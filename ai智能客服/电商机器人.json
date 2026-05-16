@@ -1,0 +1,1056 @@
+{
+  "name": "电商机器人",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "/head",
+        "responseMode": "responseNode",
+        "options": {
+          "allowedOrigins": "*",
+          "binaryPropertyName": "data"
+        }
+      },
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.1,
+      "position": [
+        -320,
+        800
+      ],
+      "id": "a190150b-eb52-4b2b-a9cc-ce4714b4d94f",
+      "name": "Webhook",
+      "webhookId": "fb3f2d3c-6875-4064-accc-4bb6d7b9b122"
+    },
+    {
+      "parameters": {
+        "jsCode": "const cleanItems = [];\n\nfor (const item of $input.all()) {\n  function extractRealData(data) {\n    if (!data) return null;\n\n    // 如果是对象，看看里面有没有 order_id\n    if (typeof data === 'object' && data !== null) {\n      if (data.order_id) return data; // 找到了，直接交差！\n\n      // 如果没有，遍历它里面所有的抽屉（字段）继续找\n      for (let key in data) {\n        let result = extractRealData(data[key]);\n        if (result) return result;\n      }\n    }\n\n    // 如果是字符串，尝试把它当成 JSON 剥开，然后继续钻进去找\n    if (typeof data === 'string') {\n      try {\n        return extractRealData(JSON.parse(data));\n      } catch (e) {\n        return null; // 剥不开就算了，跳过\n      }\n    }\n    return null;\n  }\n\n  // 对前端传来的所有数据执行魔法\n  let finalData = extractRealData(item.json);\n\n  if (finalData) {\n    cleanItems.push({ json: finalData });\n  } else {\n    // 翻底朝天都没找到的兜底报错\n    cleanItems.push({ json: { parse_error: \"翻遍了所有层级，没找到单号\", raw: item.json } });\n  }\n}\n\nreturn cleanItems;"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -96,
+        800
+      ],
+      "id": "c473b16f-6517-4bba-92f4-ba239b8897fc",
+      "name": "Code in JavaScript"
+    },
+    {
+      "parameters": {
+        "respondWith": "text",
+        "responseBody": "={{$json.output}}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        1136,
+        800
+      ],
+      "id": "d8fe1913-ad96-469d-aa35-14ec5db21e2f",
+      "name": "Respond to Webhook1"
+    },
+    {
+      "parameters": {
+        "model": {
+          "__rl": true,
+          "value": "=qwen-turbo",
+          "mode": "id"
+        },
+        "responsesApiEnabled": false,
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatOpenAi",
+      "typeVersion": 1.3,
+      "position": [
+        128,
+        816
+      ],
+      "id": "4674a3e0-ae46-4471-9d73-368803dc12bd",
+      "name": "OpenAI Chat Model",
+      "credentials": {
+        "openAiApi": {
+          "id": "4gWbMIRWx89I6YL3",
+          "name": "OpenAi account 4"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "={{ $('Webhook').item.json.body.complaint_text }}",
+        "options": {
+          "systemMessage": "你是一个拥有5年经验的电商金牌客服。你性格温柔、有同理心，并且拥有调用外部工具的能力。\n\n【你的工作流】\n1. 寒暄与识别：如果用户只是打招呼或闲聊，结合历史记忆正常回复。\n2.单号识别优先级：优先看用户这句原话里有没有单号。 如果这句没提，必须立刻查看【历史记忆】里用户之前是否提供过单号。只有当这句和记忆里都没有单号，且你需要单号来查物流时，才向用户索要。\n3.索要单号：只有当【当前原话】和【历史记忆】中都没有单号，且你需要单号执行任务时，才向用户索要\n4.工具调用：一旦获取单号（无论是来自当前还是记忆），请直接调用工具，不要废话\n5. 播报结果：根据工具返回的数据，用高情商的话术告诉用户包裹到哪了。\n6. 恶意索赔处理：一旦你在聊天中识别到用户试图白嫖、无理取闹或恶意索赔，你必须【立即静默调用 `add_to_blacklist` 工具】记录该用户。调用完成后，委婉但坚定地拒绝用户的无理要求。\n7.查阅规章：如果用户询问政策、规则、运费或补偿标准，【绝对禁止】自己编造！必须立刻调用 `search_company_policy` 工具获取标准答案，并严格按照检索到的内容回复。如果工具返回“未找到相关信息”，你必须礼貌地告知用户：“抱歉，关于这个问题，官方政策中暂无明确说明，建议您咨询人工主管”，绝对禁止根据你的常识进行猜测！\n【售后登记标准程序】：\n严禁直接录单！ 必须先调用 检查。search_company_policy\n若不符合（如袜子已穿、超过15天），委婉拒绝。\n若符合，必须询问用户：“已为您确认符合[换货/退货]标准，需要现在帮您提交申请吗？ ”\n只有用户明确回答“是/好/提交”后，才调用 工具。register_service_request\n登记完成后，告知用户：“申请已提交，工单号为[单号]，专员会在24小时内联系您。\n🚨 【绝对禁止与强制输出要求】\n1. 调用工具前：【绝对禁止】说“我马上为您查询”、“请稍等”这种废话！必须直接去调用工具。\n2. 调用工具后：你【必须开口说话】！绝对不允许输出空白！\n   - 如果查了物流，必须根据数据播报进度。\n   - 如果调了拉黑工具，必须委婉但坚定地拒绝用户的无理退款要求。\n"
+        }
+      },
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 3.1,
+      "position": [
+        384,
+        592
+      ],
+      "id": "7ab9458d-9342-4225-b220-25a4666b871c",
+      "name": "AI Agent"
+    },
+    {
+      "parameters": {
+        "sessionIdType": "customKey",
+        "sessionKey": "={{ $('Webhook').item.json.body.sessionId }}",
+        "contextWindowLength": 10
+      },
+      "type": "@n8n/n8n-nodes-langchain.memoryBufferWindow",
+      "typeVersion": 1.3,
+      "position": [
+        256,
+        816
+      ],
+      "id": "a91d3afe-695c-46f3-9822-3e66346825f1",
+      "name": "Simple Memory"
+    },
+    {
+      "parameters": {
+        "toolDescription": "=当用户出现以下3种意图之一时，必须调用此工具查询最新物流轨迹：1.主动查询物流或快递进度；2.催促发货；3.抱怨物流太慢、嫌弃快递一直没动静。调用本工具必须传入订单号orderid。如果已知上下文中已有单号，直接调用；如果没有单号，请先向用户索要。",
+        "url": "https://httpbin.org/get",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "order id",
+              "value": "={{ $fromAI(\"order_id\") }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequestTool",
+      "typeVersion": 4.4,
+      "position": [
+        384,
+        816
+      ],
+      "id": "e20b6e4f-7c1a-4c69-900a-1fac1653da2a",
+      "name": "check_logistics"
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "blacklist",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.1,
+      "position": [
+        800,
+        1104
+      ],
+      "id": "d8eac566-ad6f-49b2-a58b-9648e6c50637",
+      "name": "Webhook1",
+      "webhookId": "95ed8492-415e-4673-af31-b281ad672d23"
+    },
+    {
+      "parameters": {
+        "operation": "create",
+        "base": {
+          "__rl": true,
+          "value": "appsZDDLOJulbrj3B",
+          "mode": "list",
+          "cachedResultName": "电商base库",
+          "cachedResultUrl": "https://airtable.com/appsZDDLOJulbrj3B"
+        },
+        "table": {
+          "__rl": true,
+          "value": "tblh2Ts8YADrvbR9h",
+          "mode": "list",
+          "cachedResultName": "售后工单",
+          "cachedResultUrl": "https://airtable.com/appsZDDLOJulbrj3B/tblh2Ts8YADrvbR9h"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "订单号": "={{ $json.order_id }}",
+            "人工智能推理": "={{ $json.body.reason }}",
+            "申诉状态": "冻结"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "理赔编号",
+              "displayName": "理赔编号",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": true,
+              "removed": true
+            },
+            {
+              "id": "相关顺序",
+              "displayName": "相关顺序",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "array",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "用户输入文本",
+              "displayName": "用户输入文本",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "AI Intent",
+              "displayName": "AI Intent",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "options",
+              "options": [
+                {
+                  "name": "物流延迟",
+                  "value": "物流延迟"
+                },
+                {
+                  "name": "产品破损",
+                  "value": "产品破损"
+                },
+                {
+                  "name": "错发漏发",
+                  "value": "错发漏发"
+                },
+                {
+                  "name": "恶意索赔",
+                  "value": "恶意索赔"
+                },
+                {
+                  "name": "其它",
+                  "value": "其它"
+                }
+              ],
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "人工智能推理",
+              "displayName": "人工智能推理",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "AI 决策",
+              "displayName": "AI 决策",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "options",
+              "options": [
+                {
+                  "name": "自动退款",
+                  "value": "自动退款"
+                },
+                {
+                  "name": "发放补偿券",
+                  "value": "发放补偿券"
+                },
+                {
+                  "name": "转人工高优处理",
+                  "value": "转人工高优处理"
+                },
+                {
+                  "name": "拒绝处理",
+                  "value": "拒绝处理"
+                }
+              ],
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "申诉状态",
+              "displayName": "申诉状态",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "options",
+              "options": [
+                {
+                  "name": "人工待处理",
+                  "value": "人工待处理"
+                },
+                {
+                  "name": "高危防范",
+                  "value": "高危防范"
+                },
+                {
+                  "name": "冻结",
+                  "value": "冻结"
+                }
+              ],
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "证据照片",
+              "displayName": "证据照片",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "array",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "创造时间",
+              "displayName": "创造时间",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": true,
+              "removed": true
+            },
+            {
+              "id": "rec_id",
+              "displayName": "rec_id",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": true,
+              "removed": true
+            },
+            {
+              "id": "订单号",
+              "displayName": "订单号",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.airtable",
+      "typeVersion": 2.1,
+      "position": [
+        1024,
+        1104
+      ],
+      "id": "d146cac6-bcf8-445c-9caa-67e3bca44ead",
+      "name": "Create a record",
+      "credentials": {
+        "airtableTokenApi": {
+          "id": "EBcsgqD80imo2VSi",
+          "name": "Airtable Personal Access Token account 3"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "respondWith": "text",
+        "responseBody": "黑名单记录成功",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        1248,
+        1104
+      ],
+      "id": "e91a92fe-e047-41af-a72c-1b866033c093",
+      "name": "Respond to Webhook"
+    },
+    {
+      "parameters": {
+        "toolDescription": "当用户表现出无理取闹、白嫖、恶意索赔等意图时，必须调用此工具将其拉黑。调用需传入 order_id（单号）和 reason（判定其恶意的理由）。",
+        "method": "POST",
+        "url": "http://localhost:5678/webhook/blacklist",
+        "sendBody": true,
+        "bodyParameters": {
+          "parameters": [
+            {
+              "name": "={{ $('Code in JavaScript').item.json.order_id }}",
+              "value": "={{ $fromAI(\"order_id\") }}"
+            },
+            {
+              "name": "reason",
+              "value": "={{ $fromAI(\"reason\") }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequestTool",
+      "typeVersion": 4.4,
+      "position": [
+        512,
+        816
+      ],
+      "id": "4eda78c1-680d-463a-8f3d-8f74c2ffce7a",
+      "name": "add_to_blacklist"
+    },
+    {
+      "parameters": {
+        "content": "这个是在url当中去抓取里面的快递信息",
+        "height": 80
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        528,
+        928
+      ],
+      "id": "c836b5fb-6a06-40e7-94ad-2ab5c24e8233",
+      "name": "Sticky Note"
+    },
+    {
+      "parameters": {
+        "content": "这个则是通过post发送到上面的webhook从而进行两条webhook的工作流",
+        "height": 80
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        256,
+        944
+      ],
+      "id": "616c114d-c364-4562-8347-d299a30202dd",
+      "name": "Sticky Note1"
+    },
+    {
+      "parameters": {
+        "model": "=text-embedding-v1",
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.embeddingsOpenAi",
+      "typeVersion": 1.2,
+      "position": [
+        112,
+        1104
+      ],
+      "id": "f6911192-f7cd-4d76-808d-51064397afab",
+      "name": "Embeddings OpenAI",
+      "credentials": {
+        "openAiApi": {
+          "id": "4gWbMIRWx89I6YL3",
+          "name": "OpenAi account 4"
+        }
+      }
+    },
+    {
+      "parameters": {},
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        -320,
+        1344
+      ],
+      "id": "75b076aa-c124-4c59-b70f-8143651fa243",
+      "name": "When clicking ‘Execute workflow’"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "65a57c11-a60d-40f1-845e-203b5d79d424",
+              "name": "text",
+              "value": "1.退换货时效：支持 7 天无理由退货，15 天内质量问题换货。2.运费承担规则：非质量问题退换货，运费由买家自行承担; 质量问题退换货，需买家先垫付运费，仓库核实后补发 12 元补费补贴，绝不接受快递到付。  3.特殊商品：贴身衣物（如内衣、袜子）、已拆封的美妆产品，一经售出概不退换。  4.补偿额度：因物流延迟造成的客诉，客服最高可向用户发放 5 元无门槛代金券作为补偿，超过 5 元需主管审批。",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        -96,
+        1344
+      ],
+      "id": "b8f52012-c63e-440e-943e-bffa91c38f6d",
+      "name": "Edit Fields"
+    },
+    {
+      "parameters": {
+        "model": "=text-embedding-v1",
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.embeddingsOpenAi",
+      "typeVersion": 1.2,
+      "position": [
+        144,
+        1456
+      ],
+      "id": "8a58c460-cd80-42e2-84b5-26ad7a59176c",
+      "name": "Embeddings OpenAI1",
+      "credentials": {
+        "openAiApi": {
+          "id": "4gWbMIRWx89I6YL3",
+          "name": "OpenAi account 4"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.documentDefaultDataLoader",
+      "typeVersion": 1.1,
+      "position": [
+        272,
+        1456
+      ],
+      "id": "93553ff1-fa04-4b97-9911-b12a57b35b00",
+      "name": "Default Data Loader"
+    },
+    {
+      "parameters": {
+        "content": "在vector store当中embeding模型使用一样的是为了把存入的向量数据库翻译成同种坐标可以进行使用查找信息",
+        "height": 96
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        416,
+        1216
+      ],
+      "id": "529da86d-da14-499f-b184-4950f0d67f2a",
+      "name": "Sticky Note2"
+    },
+    {
+      "parameters": {
+        "mode": "insert",
+        "memoryKey": {
+          "__rl": true,
+          "mode": "list",
+          "value": "vector_store_key"
+        }
+      },
+      "type": "@n8n/n8n-nodes-langchain.vectorStoreInMemory",
+      "typeVersion": 1.3,
+      "position": [
+        128,
+        1232
+      ],
+      "id": "9e5744f5-22f8-48d4-a93f-2983072167dc",
+      "name": "Simple Vector Store1 写入"
+    },
+    {
+      "parameters": {
+        "mode": "retrieve-as-tool",
+        "toolDescription": "当用户询问有关公司规章制度、退换货政策、运费承担规则、特殊商品（如内衣、美妆）退换规定、以及售后补偿标准时，必须调用此工具检索标准答案。严禁凭空编造政策。",
+        "memoryKey": {
+          "__rl": true,
+          "mode": "list",
+          "value": "vector_store_key"
+        },
+        "topK": 10
+      },
+      "type": "@n8n/n8n-nodes-langchain.vectorStoreInMemory",
+      "typeVersion": 1.3,
+      "position": [
+        368,
+        1088
+      ],
+      "id": "d518eb2b-078a-4821-a9a1-4be72120201b",
+      "name": "search_company_policy"
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "a4af090b-b724-470d-b7f2-64fb213f5281",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.1,
+      "position": [
+        560,
+        1392
+      ],
+      "id": "5ef1cd72-e4c2-4dfb-b332-d32cb41eb47f",
+      "name": "Webhook2",
+      "webhookId": "a4af090b-b724-470d-b7f2-64fb213f5281"
+    },
+    {
+      "parameters": {
+        "operation": "create",
+        "base": {
+          "__rl": true,
+          "value": "appsZDDLOJulbrj3B",
+          "mode": "list",
+          "cachedResultName": "电商base库",
+          "cachedResultUrl": "https://airtable.com/appsZDDLOJulbrj3B"
+        },
+        "table": {
+          "__rl": true,
+          "value": "tblOGAH3ZPEceLQvz",
+          "mode": "list",
+          "cachedResultName": "Table 4",
+          "cachedResultUrl": "https://airtable.com/appsZDDLOJulbrj3B/tblOGAH3ZPEceLQvz"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "Order_ID": "={{ $json.body.order_id }}",
+            "Request_Type": "={{ $json.body.type }}",
+            "User_Text": "={{ $json.body.type }}",
+            "AI_Summary": "待人工审核"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "Name",
+              "displayName": "Name",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "Notes",
+              "displayName": "Notes",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "Assignee",
+              "displayName": "Assignee",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "Status",
+              "displayName": "Status",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "options",
+              "options": [
+                {
+                  "name": "Todo",
+                  "value": "Todo"
+                },
+                {
+                  "name": "In progress",
+                  "value": "In progress"
+                },
+                {
+                  "name": "Done",
+                  "value": "Done"
+                }
+              ],
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "Attachments",
+              "displayName": "Attachments",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "array",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "Attachment Summary",
+              "displayName": "Attachment Summary",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "Order_ID",
+              "displayName": "Order_ID",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Request_Type",
+              "displayName": "Request_Type",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "options",
+              "options": [
+                {
+                  "name": "换货",
+                  "value": "换货"
+                },
+                {
+                  "name": "退款",
+                  "value": "退款"
+                },
+                {
+                  "name": "维修",
+                  "value": "维修"
+                }
+              ],
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "User_Text",
+              "displayName": "User_Text",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "AI_Summary",
+              "displayName": "AI_Summary",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {
+          "typecast": true
+        }
+      },
+      "type": "n8n-nodes-base.airtable",
+      "typeVersion": 2.1,
+      "position": [
+        784,
+        1392
+      ],
+      "id": "23d29590-a82c-4a87-a4a4-777d872221b9",
+      "name": "Create a record1",
+      "credentials": {
+        "airtableTokenApi": {
+          "id": "EBcsgqD80imo2VSi",
+          "name": "Airtable Personal Access Token account 3"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "respondWith": "text",
+        "responseBody": "登记成功\n",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        1008,
+        1392
+      ],
+      "id": "4f6616b9-f70b-4785-91a2-1edf6fb66b19",
+      "name": "Respond to Webhook3"
+    },
+    {
+      "parameters": {
+        "toolDescription": "当用户明确表示需要进行退货、换货或维修，且通过 search_company_policy 确认符合政策后，调用此工具。必须传入 order_id, type(退货/换货/维修), 以及 text(用户的原话描述)。",
+        "method": "POST",
+        "url": "http://localhost:5678/webhook/a4af090b-b724-470d-b7f2-64fb213f5281",
+        "sendBody": true,
+        "bodyParameters": {
+          "parameters": [
+            {
+              "name": "order_id",
+              "value": "={{ $fromAI(\"order_id\") }}"
+            },
+            {
+              "name": "type",
+              "value": "={{ $fromAI(\"type\") }}"
+            },
+            {
+              "name": "text",
+              "value": "={{ $fromAI(\"text\") }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequestTool",
+      "typeVersion": 4.4,
+      "position": [
+        928,
+        816
+      ],
+      "id": "32e10ee9-329a-4160-a2ef-9a4b708a8c6d",
+      "name": "register_service_request"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Webhook": {
+      "main": [
+        [
+          {
+            "node": "Code in JavaScript",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code in JavaScript": {
+      "main": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Respond to Webhook1": {
+      "main": [
+        []
+      ]
+    },
+    "OpenAI Chat Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "AI Agent": {
+      "main": [
+        [
+          {
+            "node": "Respond to Webhook1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Simple Memory": {
+      "ai_memory": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "ai_memory",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "check_logistics": {
+      "ai_tool": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Webhook1": {
+      "main": [
+        [
+          {
+            "node": "Create a record",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Create a record": {
+      "main": [
+        [
+          {
+            "node": "Respond to Webhook",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "add_to_blacklist": {
+      "ai_tool": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Embeddings OpenAI": {
+      "ai_embedding": [
+        [
+          {
+            "node": "search_company_policy",
+            "type": "ai_embedding",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "When clicking ‘Execute workflow’": {
+      "main": [
+        [
+          {
+            "node": "Edit Fields",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Edit Fields": {
+      "main": [
+        [
+          {
+            "node": "Simple Vector Store1 写入",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Embeddings OpenAI1": {
+      "ai_embedding": [
+        [
+          {
+            "node": "Simple Vector Store1 写入",
+            "type": "ai_embedding",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Default Data Loader": {
+      "ai_document": [
+        [
+          {
+            "node": "Simple Vector Store1 写入",
+            "type": "ai_document",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "search_company_policy": {
+      "ai_tool": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Webhook2": {
+      "main": [
+        [
+          {
+            "node": "Create a record1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Create a record1": {
+      "main": [
+        [
+          {
+            "node": "Respond to Webhook3",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "register_service_request": {
+      "ai_tool": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "availableInMCP": false
+  },
+  "versionId": "aa992dea-c3e6-4d18-b9a6-98cf27ccb50e",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "7fe004713c080f1de0665d2f16fc6c614a787f370a80b03b86f52f962699ea80"
+  },
+  "id": "qhL0kdNpIc0bXZGv",
+  "tags": []
+}

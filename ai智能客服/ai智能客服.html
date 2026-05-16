@@ -1,0 +1,259 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AI 智能客服 - 官方旗舰版</title>
+    <!-- 引入外部资源：图标库、Markdown解析器、谷歌字体 -->
+    <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css">
+    <style>
+        :root {
+            --primary: #2563eb;
+            --bg-gradient: linear-gradient(135deg, #e0e7ff 0%, #f5f3ff 100%);
+            --glass: rgba(255, 255, 255, 0.85);
+        }
+
+        body {
+            margin: 0;
+            height: 100vh;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            background: var(--bg-gradient);
+            font-family: 'Inter', -apple-system, sans-serif;
+            color: #1e293b;
+        }
+
+        /* 聊天主容器 - 毛玻璃效果 */
+        #app {
+            width: 480px;
+            height: 85vh;
+            background: var(--glass);
+            backdrop-filter: blur(12px);
+            border: 1px solid rgba(255, 255, 255, 0.3);
+            border-radius: 24px;
+            box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.1);
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
+            position: relative;
+        }
+
+        /* 顶部栏 */
+        header {
+            padding: 24px;
+            background: rgba(255, 255, 255, 0.5);
+            border-bottom: 1px solid rgba(0, 0, 0, 0.05);
+            display: flex;
+            align-items: center;
+            gap: 15px;
+        }
+
+        .status-dot {
+            width: 10px;
+            height: 10px;
+            background: #10b981;
+            border-radius: 50%;
+            box-shadow: 0 0 10px #10b981;
+        }
+
+        /* 消息区域 */
+        #chat-flow {
+            flex: 1;
+            padding: 20px;
+            overflow-y: auto;
+            display: flex;
+            flex-direction: column;
+            gap: 20px;
+            scroll-behavior: smooth;
+        }
+
+        /* 消息气泡样式 */
+        .msg-group {
+            display: flex;
+            flex-direction: column;
+            max-width: 85%;
+        }
+
+        .msg-group.user { align-self: flex-end; align-items: flex-end; }
+        .msg-group.ai { align-self: flex-start; align-items: flex-start; }
+
+        .bubble {
+            padding: 14px 18px;
+            border-radius: 18px;
+            font-size: 15px;
+            line-height: 1.6;
+            position: relative;
+            transition: all 0.2s ease;
+        }
+
+        .user .bubble {
+            background: var(--primary);
+            color: white;
+            border-bottom-right-radius: 4px;
+            box-shadow: 0 4px 15px rgba(37, 99, 235, 0.2);
+        }
+
+        .ai .bubble {
+            background: white;
+            color: #334155;
+            border-bottom-left-radius: 4px;
+            box-shadow: 0 4px 6px rgba(0, 0, 0, 0.02);
+        }
+
+        /* Markdown 内容微调 */
+        .bubble p { margin: 0; }
+        .bubble ul { padding-left: 20px; margin: 8px 0; }
+
+        .time {
+            font-size: 11px;
+            color: #94a3b8;
+            margin-top: 6px;
+        }
+
+        /* 输入区域 */
+        .input-box {
+            padding: 24px;
+            background: white;
+            display: flex;
+            gap: 12px;
+            align-items: center;
+        }
+
+        input {
+            flex: 1;
+            border: 1px solid #e2e8f0;
+            padding: 14px 20px;
+            border-radius: 30px;
+            outline: none;
+            font-size: 15px;
+            transition: all 0.3s;
+            background: #f8fafc;
+        }
+
+        input:focus {
+            border-color: var(--primary);
+            background: white;
+            box-shadow: 0 0 0 4px rgba(37, 99, 235, 0.1);
+        }
+
+        .send-btn {
+            background: var(--primary);
+            color: white;
+            width: 48px;
+            height: 48px;
+            border-radius: 50%;
+            border: none;
+            cursor: pointer;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            transition: 0.3s;
+        }
+
+        .send-btn:hover { transform: scale(1.05); filter: brightness(1.1); }
+
+        /* 加载动画 */
+        .typing {
+            display: none;
+            padding: 10px 20px;
+            color: #64748b;
+            font-size: 13px;
+        }
+
+        /* 响应式 */
+        @media (max-width: 500px) {
+            #app { width: 100vw; height: 100vh; border-radius: 0; }
+        }
+    </style>
+</head>
+<body>
+
+    <div id="app">
+        <header>
+            <div class="status-dot"></div>
+            <div>
+                <strong style="display: block;">金牌智能客服</strong>
+                <span style="font-size: 12px; color: #64748b;">为您实时处理订单与售后</span>
+            </div>
+        </header>
+
+        <div id="chat-flow">
+            <!-- 初始欢迎语 -->
+            <div class="msg-group ai">
+                <div class="bubble">您好！我是您的专属 AI。您可以告诉我 **订单号**（如 ORD-123）来查询物流，或询问任何 **售后政策**。</div>
+                <div class="time">刚刚</div>
+            </div>
+        </div>
+
+        <div id="typing" class="typing"><i class="fa-solid fa-ellipsis fa-beat"></i> AI 正在检索知识库...</div>
+
+        <div class="input-box">
+            <input type="text" id="userInput" placeholder="输入您的问题..." autocomplete="off">
+            <button class="send-btn" onclick="handleSend()"><i class="fa-solid fa-paper-plane"></i></button>
+        </div>
+    </div>
+
+    <script>
+        const WEBHOOK_URL = 'http://localhost:5678/webhook/head'; // 👈 别忘了换地址
+        const sessionId = "master_" + Math.random().toString(36).substr(2, 9);
+
+        async function handleSend() {
+            const el = document.getElementById('userInput');
+            const text = el.value.trim();
+            if (!text) return;
+
+            // 1. 展示用户消息
+            appendMessage(text, 'user');
+            el.value = '';
+
+            // 2. 显示加载状态
+            const loader = document.getElementById('typing');
+            loader.style.display = 'block';
+
+            try {
+                const res = await fetch(WEBHOOK_URL, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        sessionId,
+                        complaint_text: text,
+                        order_id: text.match(/ORD-\d+/i)?.[0] || null
+                    })
+                });
+
+                const data = await res.text();
+                loader.style.display = 'none';
+
+                // 3. 渲染 AI 消息 (Markdown)
+                appendMessage(data, 'ai');
+            } catch (err) {
+                loader.style.display = 'none';
+                appendMessage("**网络连接失败**，请检查 Webhook 状态。", 'ai');
+            }
+        }
+
+        function appendMessage(content, sender) {
+            const flow = document.getElementById('chat-flow');
+            const group = document.createElement('div');
+            group.className = `msg-group ${sender}`;
+
+            // 使用 marked 渲染内容
+            const htmlContent = sender === 'ai' ? marked.parse(content) : content;
+
+            group.innerHTML = `
+                <div class="bubble">${htmlContent}</div>
+                <div class="time">${new Date().toLocaleTimeString([], {hour: '2-digit', minute:'2-digit'})}</div>
+            `;
+
+            flow.appendChild(group);
+            flow.scrollTop = flow.scrollHeight;
+        }
+
+        document.getElementById('userInput').addEventListener('keypress', e => {
+            if (e.key === 'Enter') handleSend();
+        });
+    </script>
+</body>
+</html>
